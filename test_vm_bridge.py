@@ -1,6 +1,7 @@
 import importlib.util, os, sys, tempfile, subprocess, socket, stat, time, threading, hashlib
 P=os.path.dirname(__file__)+'/vm_bridge.py'
 spec=importlib.util.spec_from_file_location('b',P); b=importlib.util.module_from_spec(spec); spec.loader.exec_module(b)
+b.UID=os.getuid()
 count=0
 def check(v,label):
  global count
@@ -9,7 +10,7 @@ def check(v,label):
 with tempfile.TemporaryDirectory(prefix='bridge-test-') as root:
  os.chmod(root,0o700)
  def run(args):
-  wrapper='import runpy,sys; d=runpy.run_path(sys.argv[1]); d["main"].__globals__["ROOT"]=sys.argv[2]; sys.argv=[sys.argv[1]]+sys.argv[3:]; d["main"]()'
+  wrapper='import runpy,sys; d=runpy.run_path(sys.argv[1]); d["main"].__globals__["ROOT"]=sys.argv[2]; d["main"].__globals__["UID"]=__import__("os").getuid(); sys.argv=[sys.argv[1]]+sys.argv[3:]; d["main"]()'
   return subprocess.Popen([sys.executable,'-I','-c',wrapper,P,root]+args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
  def pub():
   p=run(['publish']); assert p.stderr.readline()==b'BRIDGE_READY\n'; return p
@@ -51,7 +52,7 @@ with tempfile.TemporaryDirectory(prefix='bridge-test-') as root:
  check(total<16*1024*1024,'bounded pipe/socket backpressure')
  s.close(); p.stdin.close(); p.wait(timeout=5); check(p.poll() is not None,'blocked-output disconnect bounded')
  # UID guard and component symlink checks via in-process isolated override only.
- old=b.UID; b.UID=1001
+ old=b.UID; b.UID=os.getuid()+1
  try:
   try: b.runtime(); ok=False
   except RuntimeError: ok=True
@@ -60,7 +61,7 @@ with tempfile.TemporaryDirectory(prefix='bridge-test-') as root:
  b.ROOT=root
  os.rmdir(os.path.dirname(path)) if not os.listdir(os.path.dirname(path)) else None
  # checked rejects incorrect owner without requiring privileged ownership changes.
- class Fake: st_uid=1001; st_mode=stat.S_IFSOCK|0o600
+ class Fake: st_uid=os.getuid()+1; st_mode=stat.S_IFSOCK|0o600
  try: b.checked(Fake(),stat.S_ISSOCK,0o600); ok=False
  except RuntimeError: ok=True
  check(ok,'foreign owner rejected')

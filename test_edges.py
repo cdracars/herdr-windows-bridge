@@ -1,10 +1,11 @@
 import os,sys,tempfile,subprocess,socket,time,stat,importlib.util
 P=os.path.dirname(__file__)+'/vm_bridge.py'
 spec=importlib.util.spec_from_file_location('b',P); b=importlib.util.module_from_spec(spec); spec.loader.exec_module(b)
+b.UID=os.getuid()
 with tempfile.TemporaryDirectory(prefix='bridge-edge-') as root:
  os.chmod(root,0o700)
  def run(mode):
-  code='import runpy,sys; d=runpy.run_path(sys.argv[1]); d["main"].__globals__["ROOT"]=sys.argv[2]; sys.argv=[sys.argv[1]]+sys.argv[3:]; d["main"]()'
+  code='import runpy,sys; d=runpy.run_path(sys.argv[1]); d["main"].__globals__["ROOT"]=sys.argv[2]; d["main"].__globals__["UID"]=__import__("os").getuid(); sys.argv=[sys.argv[1]]+sys.argv[3:]; d["main"]()'
   return subprocess.Popen([sys.executable,'-I','-c',code,P,root]+mode,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
  d=root+'/'+b.NAME; os.mkdir(d,0o700)
  os.rmdir(d); os.symlink(root,d)
@@ -22,7 +23,7 @@ with tempfile.TemporaryDirectory(prefix='bridge-edge-') as root:
  # SO_PEERCRED tested on an actual same-UID socket; mock only the rejected UID.
  a,z=socket.socketpair(); b.peer(a); a.close(); z.close()
  class Peer:
-  def getsockopt(self,*args): return __import__('struct').pack('3i',123,1001,1001)
+  def getsockopt(self,*args): return __import__('struct').pack('3i',123,os.getuid()+1,os.getuid()+1)
  try: b.peer(Peer()); raise AssertionError('accepted foreign peer')
  except RuntimeError: pass
  print('PASS SO_PEERCRED positive and foreign UID rejection unit case')

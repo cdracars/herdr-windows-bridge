@@ -1,10 +1,11 @@
 import os,sys,tempfile,subprocess,socket,time,importlib.util,hashlib
 P=os.path.dirname(__file__)+'/vm_bridge.py'
 spec=importlib.util.spec_from_file_location('b',P); b=importlib.util.module_from_spec(spec); spec.loader.exec_module(b)
+b.UID=os.getuid()
 with tempfile.TemporaryDirectory(prefix='bridge-regression-') as root:
  os.chmod(root,0o700)
  def run(args):
-  code='import runpy,sys; d=runpy.run_path(sys.argv[1]); d["main"].__globals__["ROOT"]=sys.argv[2]; sys.argv=[sys.argv[1]]+sys.argv[3:]; d["main"]()'
+  code='import runpy,sys; d=runpy.run_path(sys.argv[1]); d["main"].__globals__["ROOT"]=sys.argv[2]; d["main"].__globals__["UID"]=__import__("os").getuid(); sys.argv=[sys.argv[1]]+sys.argv[3:]; d["main"]()'
   return subprocess.Popen([sys.executable,'-I','-c',code,P,root]+args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
  path=root+'/'+b.NAME+'/'+b.SOCKET
  p=run(['publish']); assert p.stderr.readline()==b'BRIDGE_READY\n'
